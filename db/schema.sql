@@ -132,6 +132,16 @@ create table if not exists processed_emails (
     processed_at   timestamptz not null default now()
 );
 
+-- One row per daily database check. Supabase pauses free projects that go a
+-- week without "sufficient" activity, and a weekly run plus one read on
+-- Thursdays was not enough, so each check also writes. About 365 tiny rows
+-- a year, so nothing is ever cleaned up.
+create table if not exists database_checks (
+    id             bigint generated always as identity primary key,
+    checked_at     timestamptz not null default now(),
+    listing_count  integer not null
+);
+
 -- Columns added after the first version. "if not exists" makes this file
 -- safe to run again on a database created from an older version.
 alter table listings add column if not exists extracted_at timestamptz;
@@ -156,3 +166,4 @@ alter table saved_searches enable row level security;
 alter table matches enable row level security;
 alter table business_type_judgments enable row level security;
 alter table processed_emails enable row level security;
+alter table database_checks enable row level security;

@@ -1,10 +1,11 @@
-# The mid-week database check: one small read, nothing fetched or posted.
+# The daily database check: one small read and one small write, nothing
+# fetched or posted.
 #
-# Supabase pauses free projects after 7 days without activity, and the weekly
-# run alone is right at that limit (a late start once let the project pause).
-# This check runs Thursdays at 16:43 UTC, halfway between weekly runs, so the
-# database is never idle for more than about 4 days. The odd minute avoids
-# GitHub's delays at the top of the hour. It can also be started by hand.
+# Supabase pauses free projects that go a week without "sufficient" database
+# activity. The weekly run plus one read on Thursdays was not enough (the
+# project paused in November), so this now runs every day and writes a row
+# to database_checks. It runs at 16:43 UTC; the odd minute avoids GitHub's
+# delays at the top of the hour. It can also be started by hand.
 #
 # Secret: DATABASE_URL. It is never printed in logs.
 
@@ -12,7 +13,7 @@ name: Database check
 
 on:
   schedule:
-    - cron: "43 16 * * 4"
+    - cron: "43 16 * * *"
   workflow_dispatch:
 
 jobs:
@@ -24,7 +25,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
-      - name: Read from the database
+      - name: Read from and write to the database
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: uv run python cli.py check-database

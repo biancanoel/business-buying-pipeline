@@ -224,3 +224,15 @@ def test_count_listings_counts_every_stored_listing(test_schema):
         assert storage.count_listings() == 2
     finally:
         storage.close()
+
+
+def test_a_database_check_is_recorded_with_the_listing_count(test_schema):
+    storage = Storage.connect(schema=test_schema)
+    try:
+        storage.insert_new_listings([make_listing()])
+
+        storage.record_database_check()
+
+        assert count_from_a_new_connection("select count(*) from database_checks where listing_count = 1") == 1
+    finally:
+        storage.close()

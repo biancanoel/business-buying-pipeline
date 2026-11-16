@@ -179,10 +179,19 @@ class Storage:
     def count_listings(self) -> int:
         """Count every stored listing.
 
-        Cheap enough to run any time; the mid-week check uses it so the free
-        Supabase project never goes 7 days without activity and gets paused.
+        Cheap enough to run any time; the daily database check uses it.
         """
         return self.connection.execute("select count(*) as listing_count from listings").fetchone()["listing_count"]
+
+    def record_database_check(self) -> int:
+        """Count the stored listings and write the count to database_checks; return the count.
+
+        A read alone did not keep the free Supabase project from being paused
+        for inactivity, so the daily check writes a row as well.
+        """
+        listing_count = self.count_listings()
+        self.connection.execute("insert into database_checks (listing_count) values (%s)", (listing_count,))
+        return listing_count
 
     def mark_listings_seen(self, source: ListingSource, source_listing_ids: Iterable[str], seen_at: datetime) -> None:
         """Record that these stored listings were still on the site at `seen_at`."""
