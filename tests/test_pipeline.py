@@ -68,3 +68,23 @@ def test_run_stops_when_new_listings_are_missing_from_the_database():
 
 def test_run_continues_when_every_new_listing_is_saved():
     stop_if_not_saved(source=ListingSource.BIZBEN, expected=5, found=5)
+
+
+# --- Sites that show a bot check --------------------------------------------------------
+
+from business_finder.pipeline import listings_unless_blocked  # noqa: E402
+from business_finder.sources.polite_http import BlockedByBotCheckError  # noqa: E402
+
+
+def test_a_site_that_shows_a_bot_check_partway_through_is_skipped_as_a_whole():
+    def fetch_until_blocked():
+        yield make_listing("1001")
+        raise BlockedByBotCheckError("Bot check returned for https://example.com/businesses-for-sale/")
+
+    assert listings_unless_blocked(fetch_until_blocked) is None
+
+
+def test_listings_from_a_site_without_a_bot_check_come_through():
+    listings = [make_listing("1001"), make_listing("1002")]
+
+    assert listings_unless_blocked(lambda: iter(listings)) == listings

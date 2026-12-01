@@ -170,3 +170,12 @@ def test_other_sites_listing_the_same_business_are_linked():
     text = message_text(weekly_message(SEARCH, [details], target_city="Petaluma"))
 
     assert "Also listed on: <https://www.bizben.com/business-for-sale/fake-123|BizBen>" in text
+
+
+@pytest.mark.parametrize("matches", [[], [make_details()]], ids=["quiet week", "week with a match"])
+def test_sites_that_could_not_be_checked_are_named(matches):
+    payload = weekly_message(
+        SEARCH, matches, target_city="Petaluma", unchecked_sources=[ListingSource.SANTA_ROSA_BUSINESS_AND_COMMERCIAL]
+    )
+
+    assert "Not checked this week: Santa Rosa Business & Commercial" in message_text(payload)

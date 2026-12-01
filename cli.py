@@ -85,6 +85,7 @@ def run_command(arguments: argparse.Namespace) -> None:
                 saved_searches=load_saved_search_files(SAVED_SEARCHES_DIR),
                 gazetteer=Gazetteer.load(),
                 report=print,
+                unchecked_sources=summary.blocked_sources,
             )
     finally:
         storage.close()
@@ -96,6 +97,9 @@ def run_command(arguments: argparse.Namespace) -> None:
         f"Claude read {summary.read_by_claude}; skipped {summary.skipped_over_price_limit} over the price limit "
         f"and {summary.skipped_out_of_reach} out of reach (both are caught up if a search widens)."
     )
+    if summary.blocked_sources:
+        names = ", ".join(source.value for source in summary.blocked_sources)
+        print(f"Skipped because the site showed a bot check: {names}")
     if summary.failed_alert_emails:
         print(f"{len(summary.failed_alert_emails)} alert emails could not be read and will be retried next run:")
         for failure in summary.failed_alert_emails:

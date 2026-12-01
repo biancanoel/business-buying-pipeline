@@ -163,15 +163,29 @@ def section(text: str) -> dict:
     return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
 
 
-def weekly_message(saved_search: SavedSearch, matches: list[MatchDetails], target_city: str) -> dict:
+def unchecked_sources_note(unchecked_sources: list[ListingSource]) -> dict:
+    """A closing line naming the sites this run could not check, so a gap in coverage is noticed."""
+    names = ", ".join(SOURCE_NAMES.get(source, source.value) for source in unchecked_sources)
+    return section(f"_Not checked this week: {names} (the site blocked automated visits)._")
+
+
+def weekly_message(
+    saved_search: SavedSearch,
+    matches: list[MatchDetails],
+    target_city: str,
+    unchecked_sources: list[ListingSource] | None = None,
+) -> dict:
     """Build the Slack message for one search's new matches this run.
 
     `text` is the short summary Slack shows in notifications; `blocks` is
-    the full message.
+    the full message. `unchecked_sources` are sites this run skipped.
     """
     if not matches:
         summary = f"{saved_search.name}: No new matches this week"
-        return {"text": summary, "blocks": [section(f"*{saved_search.name}*\nNo new matches this week.")]}
+        blocks = [section(f"*{saved_search.name}*\nNo new matches this week.")]
+        if unchecked_sources:
+            blocks.append(unchecked_sources_note(unchecked_sources))
+        return {"text": summary, "blocks": blocks}
 
     confirmed = sum(1 for details in matches if details.match.is_confirmed)
     possible = len(matches) - confirmed
@@ -185,6 +199,8 @@ def weekly_message(saved_search: SavedSearch, matches: list[MatchDetails], targe
     if len(matches) > MAX_MATCHES_PER_MESSAGE:
         remaining = len(matches) - MAX_MATCHES_PER_MESSAGE
         blocks.append(section(f"_…and {remaining} more. They are stored in the database._"))
+    if unchecked_sources:
+        blocks.append(unchecked_sources_note(unchecked_sources))
     return {"text": summary, "blocks": blocks}
 
 

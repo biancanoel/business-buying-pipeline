@@ -57,6 +57,7 @@ from business_finder.notifiers.slack import SOURCE_NAMES, MatchDetails, weekly_m
 from business_finder.sources import SourceAdapter
 from business_finder.sources.email_listings import ClaudeAlertReader
 from business_finder.sources.email_alerts import AlertInbox, AlertInboxError, new_alert_emails
+from business_finder.sources.polite_http import BlockedByBotCheckError
 from business_finder.storage import Storage
 
 # How often to report progress while Claude reads listings.
@@ -84,6 +85,7 @@ class RunSummary:
     failed_readings: list[str] = field(default_factory=list)
     alert_emails_read: int = 0
     failed_alert_emails: list[str] = field(default_factory=list)
+    blocked_sources: list[ListingSource] = field(default_factory=list)
 
 
 # --- Decisions -----------------------------------------------------------------
@@ -118,6 +120,20 @@ def with_extraction(listing: Listing, claudes_reading: ListingFields, read_at: d
     return listing.model_copy(
         update={"fields": merge_fields(listing.fields, claudes_reading), "extracted_at": read_at}
     )
+
+
+def listings_unless_blocked(fetch: Callable[[], Iterable[Listing]]) -> list[Listing] | None:
+    """Collect a source's listings, or return None if the site showed a bot check.
+
+    A bot check means the site doesn't want automated visits right now, so
+    the source is skipped for this run rather than stopping the whole run.
+    Listings fetched before the check are dropped too: a partial list would
+    make the listings it missed look like they had disappeared.
+    """
+    try:
+        return list(fetch())
+    except BlockedByBotCheckError:
+        return None
 
 
 def stop_if_not_saved(source: ListingSource, expected: int, found: int) -> None:
@@ -174,7 +190,11 @@ def run_pipeline(
     for source in sources:
         report(f"Fetching {source.source.value} listings…")
         known_ids = storage.known_source_listing_ids(source.source)
-        fetched = list(source.fetch_listings(known_ids))
+        fetched = listings_unless_blocked(lambda: source.fetch_listings(known_ids))
+        if fetched is None:
+            summary.blocked_sources.append(source.source)
+            report("  skipped: the site showed a bot check, so it isn't checked this run")
+            continue
         new_listings, known_ids_seen = split_new_and_known(fetched, known_ids)
         storage.mark_listings_seen(source.source, known_ids_seen, started_at)
         inserted = storage.insert_new_listings(new_listings)
@@ -356,8 +376,12 @@ def notify_matches(
     saved_searches: list[SavedSearch],
     gazetteer: Gazetteer,
     report: Callable[[str], None] = lambda message: None,
+    unchecked_sources: Iterable[ListingSource] = (),
 ) -> None:
     """Post each search's unsent matches, then mark them as sent.
+
+    `unchecked_sources` are sites this run could not check (for example
+    because of a bot check); the message names them so a gap is noticed.
 
     The same business listed on several sites is announced once, with links
     to the other copies, and never again once announced. Matches are only
@@ -390,7 +414,11 @@ def notify_matches(
                 )
             )
 
-        notifier.post(weekly_message(saved_search, entries, target_city=saved_search.target_city))
+        notifier.post(
+            weekly_message(
+                saved_search, entries, target_city=saved_search.target_city, unchecked_sources=list(unchecked_sources)
+            )
+        )
         storage.mark_matches_sent(saved_search.id, [match.listing_id for match in unsent], sent_at=datetime.now(UTC))
         report(
             f"{saved_search.name}: posted {len(entries)} new businesses to Slack "
